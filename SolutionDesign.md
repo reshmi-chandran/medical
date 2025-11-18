@@ -26,6 +26,26 @@ Blazor WASM (patient)  →  ASP.NET API (.NET 8)  ↔  MySQL
 Blazor Server (config) ↗︎                        ↙︎ shared models/services
 ```
 
+```mermaid
+flowchart LR
+    subgraph Client["Client Applications"]
+        WASM["Blazor WASM<br/>Patient Tablet"]
+        CONFIG["Blazor Server<br/>Configurator"]
+    end
+    subgraph Server["ASP.NET Core API"]
+        API[(Minimal API)]
+        Mapper["Zone Mapping<br/>Service"]
+    end
+    subgraph Data["MySQL"]
+        DB[(Medical Schema)]
+    end
+    WASM -- REST/JSON --> API
+    CONFIG -- REST/gRPC --> API
+    API -- EF Core --> DB
+    Mapper -. shared library .- WASM
+    Mapper -. shared library .- CONFIG
+```
+
 ## 4. Data Model (initial draft)
 | Table | Key Fields | Notes |
 | --- | --- | --- |
@@ -36,6 +56,59 @@ Blazor Server (config) ↗︎                        ↙︎ shared models/servic
 | `ZonePolygons` | `Id`, `ZoneId`, `Points (JSON)` | Stores the polygon path as normalized percentages for resolution independence. |
 | `SurveySessions` | `Id`, `PatientId`, `ExerciseId`, `CreatedAt` | Captures survey context. |
 | `PainPoints` | `Id`, `SurveySessionId`, `Ordinal`, `XPercent`, `YPercent`, `MatchedZoneId (nullable)` | Up to three points per session. |
+
+```mermaid
+classDiagram
+    class Pathology {
+        +Guid Id
+        +string Name
+        +string Description
+    }
+    class Exercise {
+        +Guid Id
+        +Guid PathologyId
+        +string Name
+    }
+    class BodyImage {
+        +Guid Id
+        +Guid PathologyId
+        +string StoragePath
+        +int Width
+        +int Height
+    }
+    class Zone {
+        +Guid Id
+        +Guid BodyImageId
+        +string Name
+        +Severity Severity
+        +string ColorHex
+    }
+    class ZonePolygon {
+        +Guid Id
+        +Guid ZoneId
+        +json Points
+    }
+    class SurveySession {
+        +Guid Id
+        +Guid PatientId
+        +Guid ExerciseId
+        +DateTime CreatedAt
+    }
+    class PainPoint {
+        +Guid Id
+        +Guid SurveySessionId
+        +int Ordinal
+        +decimal XPercent
+        +decimal YPercent
+        +Guid? MatchedZoneId
+    }
+    Pathology "1" --> "many" Exercise
+    Pathology "1" --> "many" BodyImage
+    BodyImage "1" --> "many" Zone
+    Zone "1" --> "many" ZonePolygon
+    SurveySession "1" --> "many" PainPoint
+    PainPoint "many" --> "0..1" Zone
+```
 
 ## 5. API Surface (initial)
 | Method | Route | Description |
@@ -59,12 +132,41 @@ All writes require `Configurator` or `Practitioner` role; patient submissions re
   4. Calls `POST /api/surveys/{pathologyId}/points`.  
   5. Server persists session, runs point-in-polygon matching (shared utility) to tag severity, returns summary to show confirmation modal.
 
+```mermaid
+sequenceDiagram
+    participant Patient as Patient Tablet
+    participant API as ASP.NET API
+    participant DB as MySQL
+    Patient->>API: GET /api/pathologies
+    API-->>Patient: Exercises + Pathologies
+    Patient->>API: GET /api/images/{id}
+    API-->>Patient: Image metadata + URL
+    Patient->>Patient: User taps up to 3 points
+    Patient->>API: POST /api/surveys/{id}/points
+    API->>DB: Persist session + points
+    API->>API: Run zone matching service
+    API-->>Patient: Matched zones + confirmation summary
+```
+
 - **Configurator zone editing**  
   1. Admin opens Blazor Server console, chooses pathology/exercise.  
   2. Uploads or selects reference image.  
   3. Uses canvas-based drawing tool (SkiaSharp or HTML `<canvas>` interop) to paint polygons with brush sizes and eraser.  
   4. UI converts drawing to simplified polygon arrays (Douglas–Peucker).  
   5. Saves via API; server stores polygons as JSON and regenerates derived overlays.
+
+```mermaid
+flowchart LR
+    Admin[Configurator]
+    UI[Blazor Server UI]
+    Canvas[Canvas Tool<br/>Draw/Eraser]
+    API[(ASP.NET API)]
+    DB[(MySQL)]
+    Admin --> UI --> Canvas
+    Canvas --> UI
+    UI -->|Save image/zone| API --> DB
+    DB --> API -->|Refresh zones| UI
+```
 
 ## 7. Technology Choices
 - .NET 8 solution with three projects: `Medical.Module.Api`, `Medical.Module.Client`, `Medical.Module.Config`.
