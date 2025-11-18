@@ -203,14 +203,7 @@ flowchart LR
 - Playwright tests for WASM tapping workflow (mouse + touch simulation).  
 - Manual checklist for configuration canvas interactions (add/erase, brush sizes, zoom).
 
-## 13. Delivery Plan
-1. **Week 1** – Solution skeleton, shared models, EF migrations, seed data.  
-2. **Week 2** – API endpoints + zone matching service with unit tests.  
-3. **Week 3** – Blazor WASM client (tap UI, confirm dialog, API wiring).  
-4. **Week 4** – Blazor Server configuration console (upload, draw, severity assignment).  
-5. **Week 5** – Polish, documentation, deployment scripts, hand-off.
-
-## 14. Hand-off Materials
+## 13. Hand-off Materials
 - Source repository with instructions for running each project.  
 - Database migration scripts + sample dataset.  
 - Admin credentials for demo.  
